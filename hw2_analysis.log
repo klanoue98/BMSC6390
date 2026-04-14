@@ -1,0 +1,91 @@
+# HW 2 task log
+# 041426
+
+
+# Set WD: /data/Reynolds/kll0203/data
+
+cd /data/Reynolds/kll0203/data
+
+# Copy /data/Reynolds/GenomicsAnalysisCourse/HW2 to WD
+
+cp -r /data/Reynolds/GenomicsAnalysisCourse/HW2 ./
+
+# Enter new directory
+
+cd ./HW2
+
+# Inspect files
+
+ls -lth
+
+# Q1.Pulling large genomic intervals from a BED file
+# Target file: hw2.bed
+# Task: Find all chromosomal locations that are longer than 500 bp ($3-$2) AND have a quality score greater than 100 ($4)
+# New file: hw2_intervals.bed 
+
+awk ‘$3-$2>500 && $4>=100’ hw2.bed > hw2_intervals.bed
+
+# Check on new file
+
+head hw2_intervals.bed
+
+# Q2.Identify duplicated sample IDs in a PLINK .fam file
+# Target file: hw2.fam
+# Task: Find all non-unique Individual IDs (f2)
+# New file: hw2_duplicates.fam
+
+cut -f2 hw2.fam | sort | uniq -d | grep -f - hw2.fam > hw2_duplicates.fam 
+
+# Task: Remove intersecting lines from the target file
+# Note: I decided to save all of the single occurrences into a new fam file “hw2_clean.fam” for visualization.
+# Target file: hw2.fam
+# New file: hw2_clean.fam
+
+grep -Fvxf hw2_duplicates.fam hw2.fam > hw2_clean.fam
+
+# Inspect the size of your created files
+
+ls -lth
+
+# Task: Get a count on the number of times each Family ID ($1) occurs
+# Target file: hw2.fam
+# New file: hw2_FID.counts
+
+awk '{print $1}' hw2.fam | sort | uniq -c > hw2_FID.counts
+
+# Q3.Reformat FASTA headers to a standardized naming scheme
+# Target file: hw2.fa
+# Task: Find all sample names (in lines that start wwith'>') and save without the '>'
+# New file: hw2_fasta_names.txt
+
+grep '^>' hw2.fa | sed 's/^>//' > hw2_fasta_names.txt
+
+# Task: Remove '_' and all values after that occur in sample names (Lines that start with '>')
+# Target file: hw2.fa
+# New file: hw2_modID.fa
+
+sed '/^>/ s/_.*//' hw2.fa > hw2_modID.fa
+
+# Check that the headers no longer have '_'
+
+grep '_' hw2_modID.fa
+
+# Q4.Finding samples in a PLINK .fam file
+
+# Target file: v62.0_H0_public.fam
+# Task: Count the total number of Family IDs ($1) that are from Russia and the number of unique Family IDs ($1) from Russia
+
+awk '$1 ~ /^Russia_/' v62.0_HO_public.fam | wc -l
+
+# There are 868 FIDs from Russia
+
+awk '$1 ~ /^Russia_/' v62.0_HO_public.fam | awk '{print $1}' | sort | uniq | wc -l
+
+# There are 314 unique FIDs from Russia
+
+# Task: Make a file containing lines for one of the Russia Family IDs ($1)
+# Target file: v62.0_HO_public.fam
+# New file: v62_Russia_Siberia_Lena_EBA.SG.fam
+
+awk '$1 == "Russia_Siberia_Lena_EBA.SG"' v62.0_HO_public.fam > v62_Russia_Siberia_Lena_EBA.SG.fam
+ 

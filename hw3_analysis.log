@@ -1,0 +1,100 @@
+# HW 3 task log
+# 042026
+
+# Set working directory
+cd /data/Reynolds/kll0203/data
+
+# Copy HW3 directory to wd
+cp /data/Reynolds/GenomicAnalysisCourse/HW3
+cd ./HW3
+
+# Create slurm script to run fastqc on all fastq.zip files in the directory
+nano fastqc_slurm.sh
+
+##### BELOW IS SCRIPT 'fastqc_slurm.sh' #####
+#!/bin/bash
+#SBATCH --job-name=HW3_fastqc
+#SBATCH --output=HW3_fastqc_output.txt
+#SBATCH --error=HW3_fastqc_error.txt
+#SBATCH --partition=cpu
+#SBATCH --nodes=1
+#SBATCH --ntasks-per-node=1
+#SBATCH --cpus-per-task=4
+#SBATCH --mem=8GB
+#SBATCH --time=96:00:00
+#SBATCH --mail-type=ALL
+#SBATCH --mail-user=katherinelanoue@my.unthsc.edu
+
+module load miniconda3/24.7.1
+conda activate ~/conda_envs/course_env
+
+cd /data/Reynolds/kll0203/data/HW3/
+for file in *.fastq.gz
+do
+  fastqc "$file" -t 4 -o /data/Reynolds/kll0203/data/HW3/fastqc
+done
+
+multiqc ./fastqc
+
+##### END OF SCRIPT #####
+
+# Overview of multiqc 
+
+# Sample				Seq Qual	Dups (%)	GC (%)		N	Adapters	Seqs (M)
+# 22018FL-04-01-12_S12_L002_R1_001	PASS		12.4		42		PASS	FAIL		127
+# 22018FL-04-01-12_S12_L002_R2_001	PASS		12.2		42		PASS	FAIL		127
+# 22018FL-04-01-21_S21_L007_R1_001	PASS		17.3		43		PASS	FAIL		104
+# 22018FL-04-01-21_S21_L007_R2_001	PASS		17.1		43		PASS	FAIL		104
+# 22154FL-03-01-01_S1_L003_R1_001	FAIL		96.0		49		PASS	FAIL		31
+# 22154FL-03-01-01_S1_L003_R2_001	FAIL		92.5		49		PASS	FAIL		31
+
+# Trim samples using script fastp.sh
+# Trim for low quality, adapters, and poly g tails
+
+##### BELOW IS SCRIPT 'fastp.sh' #####
+#!/bin/bash
+#SBATCH --job-name=HW3_fastp
+#SBATCH --output=HW3_fastp_output.txt
+#SBATCH --error=HW3_fastp_error.txt
+#SBATCH --partition=cpu
+#SBATCH --nodes=1
+#SBATCH --ntasks-per-node=1
+#SBATCH --cpus-per-task=4
+#SBATCH --mem=8GB
+#SBATCH --time=96:00:00
+#SBATCH --mail-type=ALL
+#SBATCH --mail-user=katherinelanoue@my.unthsc.edu
+
+module load miniconda3/24.7.1
+conda activate ~/conda_envs/course_env
+
+cd /data/Reynolds/kll0203/data/HW3/
+
+for f1 in *R1_001.fastq.gz
+do
+        f2=${f1%%R1_001.fastq.gz}"R2_001.fastq.gz"
+        fastp -w 4 -i $f1 -I $f2 -q 15 -u 40 -g -o "fastp/trimmed-$f1" -O "fastp/trimmed-$f2"
+done
+
+# Code to trim reads
+# Use 4 cores -w 4
+# Phred score cutoff of 15 -q 15
+# 40% of bases in read can fall below Q15 -u 40
+# Remove poly g tails -g
+
+###### END OF SCRIPT #####
+
+# Rerun fastqc on trimmed files
+
+# Overview of trimmed multiqc
+
+# Sample (trimmed)			Seq Qual	Dups (%)	GC (%)	N	Adapters	Seqs (M)
+# 22018FL-04-01-12_S12_L002_R1_001	PASS		12.4		42	PASS	PASS		127
+# 22018FL-04-01-12_S12_L002_R2_001	PASS		12.1		42	PASS	PASS		127
+# 22018FL-04-01-21_S21_L007_R1_001	PASS		17.3		42	PASS	PASS		104
+# 22018FL-04-01-21_S21_L007_R2_001	PASS		17.1		42	PASS	PASS		104
+# 22154FL-03-01-01_S1_L003_R1_001	FAIL		96.2		52	PASS	PASS		31
+# 22154FL-03-01-01_S1_L003_R2_001	FAIL		94		52	PASS	PASS		31
+
+
+

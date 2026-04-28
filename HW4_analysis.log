@@ -1,0 +1,124 @@
+# HW 4 task log
+# 042826
+
+# When creating slurms, use the following header, referred to at $SLURM_HEADER
+
+#!/bin/bash
+#SBATCH --job-name=$SLURM_NAME
+#SBATCH --output=$SLURM_NAME_output.txt
+#SBATCH --error=$SLURM_NAME_error.txt
+#SBATCH --partition=cpu
+#SBATCH --nodes=1
+#SBATCH --ntasks-per-node=1
+#SBATCH --cpus-per-task=20
+#SBATCH --mem=16GB
+#SBATCH --time=96:00:00
+#SBATCH --mail-type=ALL
+#SBATCH --mail-user=katherinelanoue@my.unthsc.edu
+
+module load miniconda3/24.7.1
+conda activate ~/conda_envs/course_env
+
+##### END OF $SLURM_HEADER #####
+
+# Create working directory
+mkdir /data/Reynolds/kll0203/data/HW4
+
+# Map trimmed fastq reads to given human reference
+# Create slurm bwa_trim.sh
+# Use $SLURM_HEADER
+
+cd /data/Reynolds/kll0203/data/HW3/fastp
+
+mkdir /data/Reynolds/kll0203/data/HW4/bwa
+
+# Reference genome directory: /data/Reynolds/GenomicAnalysisCourse/reference/hg38.fa.gz
+# Trimmed fastq file directory: /data/Reynolds/kll0203/data/HW3/fastp
+# Output directory: /data/Reynolds/kll0203/data/HW4/bwa
+
+bwa mem -t 20 /data/Reynolds/GenomicAnalysisCourse/reference/hg38.fa.gz trimmed-22154FL-03-01-01_S1_L003_R2_001.fastq.gz trimmed-22154FL-03-01-01_S1_L003_R1_001.fastq.gz > /data/Reynolds/kll0203/data/HW4/bwa/22154FL-03-01-01_S1_L003.sam
+
+bwa mem -t 20 /data/Reynolds/GenomicAnalysisCourse/reference/hg38.fa.gz trimmed-22018FL-04-01-21_S21_L007_R2_001.fastq.gz trimmed-22018FL-04-01-21_S21_L007_R1_001.fastq.gz > /data/Reynolds/kll0203/data/HW4/bwa/22018FL-04-01-21_S21_L007.sam
+
+bwa mem -t 20 /data/Reynolds/GenomicAnalysisCourse/reference/hg38.fa.gz trimmed-22018FL-04-01-12_S12_L002_R2_001.fastq.gz trimmed-22018FL-04-01-12_S12_L002_R1_001.fastq.gz > /data/Reynolds/kll0203/data/HW4/bwa/22018FL-04-01-12_S12_L002.sam
+
+# Create, sort, and index BAM files
+# Create slurm sam_bam.sh
+# Use $SLURM_HEADER
+
+# Sam file directory: /data/Reynolds/kll0203/data/HW4/bwa
+# Output directory: /data/Reynolds/kll0203/data/HW4/bams
+
+in_dir="/data/Reynolds/kll0203/data/HW4/bwa"
+out_dir="/data/Reynolds/kll0203/data/HW4/bams/qualimap"
+
+mkdir -p "$out_dir"
+
+for sam in "$in_dir"/*.sam
+do
+    base=$(basename "$sam" .sam)
+    bam="$out_dir/${base}.bam"
+
+    samtools sort -t 20 "$sam" -o "$bam" && \
+    samtools index -t 20 "$bam"
+done
+
+# Assess read mapping quality using qualimap 
+# Create slurm qualimap.sh
+# Use $SLURM_HEADER
+
+qualimap --java-mem-size=12000M bamqc –nt 4 -bam 22018FL-04-01-12_S12_L002.bam -outdir 22018FL-04-01-12_nannaS12_L002_qualimap_results
+
+qualimap --java-mem-size=12000M bamqc –nt 4 -bam 22154FL-03-01-01_S1_L003.bam -outdir 22154FL-03-01-01_S1_L003_qualimap_results
+
+qualimap --java-mem-size=12000M bamqc –nt 4 -bam 22018FL-04-01-21_S21_L007.bam -outdir 22018FL-04-01-21_S21_L007_qualimap_results
+
+# Add read groups (Picard will not remove duplicates without)
+# Create slurm picard_RD.sh
+# Use $SLURM_HEADER
+
+for bam in *.bam
+do
+    base=$(basename "$bam" .bam)
+
+    picard AddOrReplaceReadGroups \
+    I="$bam" \
+    O="RG_${base}.bam" \
+    RGID="$base" \
+    RGLB=lib1 \
+    RGPL=ILLUMINA \
+    RGPU="$base" \
+    RGSM="$base"
+done
+
+for bam in RG_*.bam
+do
+    samtools index "$bam"
+done
+
+# Mark duplicates using picard
+# Create slurm markdups.sh
+# Use $SLURM_HEADER
+
+picard MarkDuplicates -I RG_ 22018FL-04-01-12_S12_L002.bam -O 22018FL-04-01-12_S12_L002_markdups.bam -M L002_markdups_metrics.txt
+
+picard MarkDuplicates -I  RG_22018FL-04-01-21_S21_L007.bam -O 22018FL-04-01-21_S21_L007_markdups.bam -M L007_markdups_metrics.txt
+
+picard MarkDuplicates -I  RG_22154FL-03-01-01_S1_L003.bam -O 22154FL-03-01-01_S1_L003_markdups.bam -M L003_markdups_metrics.txt
+
+
+# Rerun qualimap.sh with the duplicates removed
+
+qualimap --java-mem-size=12000M bamqc –nt 4 -bam 22018FL-04-01-12_S12_L002_markdups.bam -outdir MD_22018FL-04-01-12_nannaS12_L002_qualimap_results
+
+qualimap --java-mem-size=12000M bamqc –nt 4 -bam 22154FL-03-01-01_S1_L003_markdups.bam -outdir MD_22154FL-03-01-01_S1_L003_qualimap_results
+
+qualimap --java-mem-size=12000M bamqc –nt 4 -bam 22018FL-04-01-21_S21_L007_markdups.bam -outdir MD_22018FL-04-01-21_S21_L007_qualimap_results
+
+# Calculate coverage of bam files using mosdepth
+
+for bam in *MD_.bam
+do
+    base=$(basename "$bam" .bam)
+    mosdepth -t 8 "$base" "$bam"
+done
